@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Luna Probe">
+<meta name="theme-color" content="#f6f1ea">
+<link rel="manifest" href="manifest.json">
+<title>Luna Probe</title>
+<style>
+  :root{--bg:#f6f1ea;--card:#fffdf9;--line:#e3d9cb;--ink:#1c1a17;--mute:#6f665a;--acc:#7a2e3a;--blue:#3d5a80;--ok:#2f6b47;--bad:#a23b2a;--warn:#946200}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  main{max-width:900px;margin:0 auto;padding:20px 16px 80px}
+  h1{font-size:26px;margin:8px 0 2px;font-weight:650;letter-spacing:-.01em}
+  h2{font-size:19px;margin:0 0 4px;font-weight:650}
+  p{margin:6px 0}.sub{color:var(--mute);font-size:14.5px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+  button{font:inherit;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:11px;padding:10px 15px;margin:6px 6px 0 0;min-height:44px;cursor:pointer}
+  button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+  button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+  button:disabled{opacity:.45}
+  .row{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+  .kv{display:grid;grid-template-columns:minmax(150px,38%) 1fr;gap:4px 12px;font-size:14.5px;margin-top:10px}
+  .kv div:nth-child(odd){color:var(--mute)}
+  .ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}
+  .out{font-size:14.5px;margin-top:10px;white-space:pre-wrap;word-break:break-word}
+  #meter{height:10px;background:#eee4d6;border-radius:6px;overflow:hidden;margin-top:10px}
+  #meter i{display:block;height:100%;width:0;background:var(--blue);transition:width .06s linear}
+  #padwrap{position:relative;margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;
+    background-image:linear-gradient(#e9e2d6 1px,transparent 1px);background-size:100% 32px;touch-action:none}
+  #pad{display:block;width:100%;height:520px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  textarea{width:100%;height:190px;font:12.5px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:var(--ink)}
+  audio{width:100%;margin-top:10px}
+  canvas#pdfc{max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top:10px;display:none}
+  .n{display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;background:var(--acc);color:#fff;font-size:14px;font-weight:700;margin-right:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Luna Probe</h1>
+  <p class="sub">A five-minute check of what Luna can do on this device outside Claude. Do the four tests, then tap <b>Copy report</b> at the bottom and paste it to Claude.</p>
+  <p class="sub">Best run twice on the iPad: once in a Safari tab, and once after <b>Share → Add to Home Screen</b> and opening it from the icon.</p>
+
+  <section>
+    <h2><span class="n">0</span>This device</h2>
+    <div class="kv" id="env"></div>
+  </section>
+
+  <section>
+    <h2><span class="n">1</span>Microphone</h2>
+    <p class="sub">Tap Record, allow the microphone, and say one English sentence. It records 5 seconds and plays it back.</p>
+    <div class="row">
+      <button class="pri" id="micbtn">Record 5 seconds</button>
+      <button id="srbtn">Try live dictation</button>
+    </div>
+    <div id="meter"><i></i></div>
+    <audio id="play" controls style="display:none"></audio>
+    <div class="out" id="micout"></div>
+    <div class="out" id="srout"></div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Pen</h2>
+    <p class="sub">Write a few lines with the Apple Pencil, fast and slow, light and heavy, with your palm resting on the screen. Then tell us how it felt next to GoodNotes.</p>
+    <div class="row">
+      <button id="clr">Clear</button>
+      <button id="pred" class="on">Prediction on</button>
+    </div>
+    <div id="padwrap"><canvas id="pad"></canvas></div>
+    <div class="kv" id="penout"></div>
+    <p style="margin-top:12px"><b>How does it feel?</b></p>
+    <div class="row" id="feel">
+      <button data-v="same">Same as GoodNotes</button>
+      <button data-v="slight">Slight lag, fine to use</button>
+      <button data-v="worse">Clearly worse</button>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Storage and large files</h2>
+    <p class="sub">Checks how much this device lets Luna keep locally, then writes a big test file. Afterwards pick one of your largest lecture PDFs.</p>
+    <div class="row">
+      <button class="pri" id="st200">Write 200 MB test file</button>
+      <button id="st1000">Write 1 GB</button>
+      <button id="stdel">Delete test files</button>
+    </div>
+    <div class="row">
+      <button id="pdfbtn">Save a large PDF locally</button>
+      <input type="file" id="pdfin" accept="application/pdf" style="display:none">
+    </div>
+    <div class="kv" id="stout"></div>
+    <div class="out" id="stlog"></div>
+    <canvas id="pdfc"></canvas>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Offline</h2>
+    <p class="sub">When this says ready: turn on Airplane mode, close the page completely, and open it again. If it opens, offline works.</p>
+    <div class="out" id="swout">Checking…</div>
+  </section>
+
+  <section>
+    <h2>Report</h2>
+    <div class="row"><button class="pri" id="copy">Copy report</button><span id="copied" class="ok"></span></div>
+    <textarea id="rep" readonly></textarea>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const R = { v: 1, when: new Date().toISOString(), env: {}, mic: {}, speech: {}, pen: {}, storage: {}, pdf: {}, offline: {} };
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function kv(el, rows) {
+  el.innerHTML = rows.map(([k, v, cls]) => `<div>${esc(k)}</div><div class="${cls || ''}">${esc(v)}</div>`).join('');
+}
+function rep() { $('rep').value = JSON.stringify(R, (k, v) => (k === 'lat' || k === 'hz') ? undefined : v, 1); }
+const mb = n => (n / 1048576).toFixed(n > 1048576 * 100 ? 0 : 1) + ' MB';
+const gb = n => (n / 1073741824).toFixed(1) + ' GB';
+
+/* ---------- 0. environment ---------- */
+(function env() {
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  let framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  const ua = navigator.userAgent;
+  const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const ver = (ua.match(/Version\/([\d.]+)/) || [])[1] || '';
+  R.env = { ua, ipad, safariVersion: ver, standalone, framed, secure: isSecureContext, origin: location.origin,
+    touchPoints: navigator.maxTouchPoints, dpr: devicePixelRatio, screen: screen.width + 'x' + screen.height };
+  kv($('env'), [
+    ['Device', ipad ? 'iPad' + (ver ? ' · Safari ' + ver : '') : (/Mobi/.test(ua) ? 'Phone' : 'Computer')],
+    ['Opened as', standalone ? 'Home Screen app' : 'Browser tab', standalone ? 'ok' : ''],
+    ['Top-level page (not inside a frame)', framed ? 'No, framed' : 'Yes', framed ? 'bad' : 'ok'],
+    ['Secure origin (https)', isSecureContext ? 'Yes' : 'No: mic and storage will fail', isSecureContext ? 'ok' : 'bad']
+  ]);
+})();
+
+/* ---------- 1. microphone ---------- */
+let micBusy = false;
+$('micbtn').onclick = async () => {
+  if (micBusy) return; micBusy = true;
+  const out = $('micout'); out.textContent = 'Asking for the microphone…'; out.className = 'out';
+  const m = R.mic = { tries: (R.mic.tries || 0) + 1 };
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      try { m.permBefore = (await navigator.permissions.query({ name: 'microphone' })).state; } catch (e) { m.permBefore = 'n/a'; }
+    }
+    const t0 = performance.now();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    m.grantMs = Math.round(performance.now() - t0);
+    m.getUserMedia = 'ok';
+    const tr = stream.getAudioTracks()[0];
+    m.device = tr.label; m.settings = tr.getSettings ? tr.getSettings() : {};
+    // level meter
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = new AC(); if (ac.state === 'suspended') await ac.resume();
+    const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize); let peak = 0, live = true;
+    (function tick() {
+      if (!live) return;
+      an.getByteTimeDomainData(buf); let mx = 0;
+      for (let i = 0; i < buf.length; i++) mx = Math.max(mx, Math.abs(buf[i] - 128));
+      peak = Math.max(peak, mx); $('meter').firstChild.style.width = Math.min(100, mx * 1.6) + '%';
+      requestAnimationFrame(tick);
+    })();
+    // recorder
+    let blob = null;
+    if (window.MediaRecorder) {
+      const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+      const type = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      const chunks = []; rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+      const done = new Promise(r => rec.onstop = r);
+      rec.start(250); out.textContent = 'Recording… speak now';
+      for (let s = 5; s > 0; s--) { $('micbtn').textContent = 'Recording ' + s + '…'; await new Promise(r => setTimeout(r, 1000)); }
+      rec.stop(); await done;
+      blob = new Blob(chunks, { type: rec.mimeType || type });
+      m.recorder = 'ok'; m.mime = blob.type; m.bytes = blob.size;
+    } else { m.recorder = 'missing'; await new Promise(r => setTimeout(r, 5000)); }
+    live = false; stream.getTracks().forEach(t => t.stop()); ac.close(); $('meter').firstChild.style.width = 0;
+    m.peak = peak; m.heardSound = peak > 6;
+    if (blob && blob.size) { const a = $('play'); a.src = URL.createObjectURL(blob); a.style.display = 'block'; }
+    out.className = 'out ' + (m.heardSound && blob && blob.size ? 'ok' : 'warn');
+    out.textContent = (m.heardSound ? 'Microphone works. ' : 'Microphone opened but heard almost nothing. ') +
+      (blob && blob.size ? 'Recorded ' + mb(blob.size) + ' (' + (blob.type || 'unknown') + '). Press play to hear it.' : 'Recording is not available.') +
+      '\nTap Record again: if iPad asks for permission every time, that is worth knowing.';
+  } catch (e) {
+    m.getUserMedia = 'fail'; m.error = e.name + ': ' + e.message;
+    out.className = 'out bad'; out.textContent = 'Microphone blocked. ' + m.error;
+  }
+  $('micbtn').textContent = 'Record 5 seconds'; micBusy = false; rep();
+};
+
+let srOn = null;
+$('srbtn').onclick = () => {
+  const out = $('srout'); const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (srOn) { srOn.stop(); return; }
+  const s = R.speech = { available: !!SR };
+  if (!SR) { out.className = 'out warn'; out.textContent = 'Live dictation is not built into this browser. Luna would send the recording to a transcription service instead.'; rep(); return; }
+  const r = new SR(); r.lang = 'en-US'; r.interimResults = true; r.continuous = true;
+  let fin = ''; const t0 = performance.now();
+  r.onstart = () => { srOn = r; s.started = true; $('srbtn').textContent = 'Stop dictation'; $('srbtn').classList.add('on'); out.className = 'out'; out.textContent = 'Listening… say an English sentence with a medical term.'; };
+  r.onresult = e => {
+    let part = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t + ' '; else part += t; }
+    if (!s.firstTextMs) s.firstTextMs = Math.round(performance.now() - t0);
+    s.text = (fin + part).trim(); out.textContent = s.text; rep();
+  };
+  r.onerror = e => { s.error = e.error; out.className = 'out bad'; out.textContent = 'Dictation error: ' + e.error; rep(); };
+  r.onend = () => { srOn = null; $('srbtn').textContent = 'Try live dictation'; $('srbtn').classList.remove('on'); if (s.text) { out.className = 'out ok'; out.textContent = 'Heard: ' + s.text; } rep(); };
+  try { r.start(); } catch (e) { s.error = String(e); out.className = 'out bad'; out.textContent = 'Could not start dictation: ' + e; rep(); }
+};
+
+/* ---------- 2. pen ---------- */
+(function pen() {
+  const cv = $('pad'), wrap = $('padwrap');
+  const ctx = cv.getContext('2d', { desynchronized: true });
+  let usePred = true, penSeen = false, cur = null, live = null;
+  const P = R.pen = { strokes: 0, events: 0, types: {}, minP: 1, maxP: 0, tilt: false, coalesced: false, predicted: false, lat: [], hz: [], palmIgnored: 0, feel: null };
+  function size() {
+    const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    const img = cv.width ? ctx.getImageData(0, 0, cv.width, cv.height) : null;
+    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+    ctx.setTransform(d, 0, 0, d, 0, 0); ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#1c1a17';
+    if (img) ctx.putImageData(img, 0, 0);
+  }
+  size(); addEventListener('resize', size);
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const width = (e) => e.pointerType === 'pen' ? 0.8 + (e.pressure || 0.5) * 3.2 : 2.2;
+  function seg(a, b, w) { ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  function show() {
+    const med = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+    P.latencyMs = med(P.lat) == null ? null : Math.round(med(P.lat) * 10) / 10;
+    P.rateHz = med(P.hz) == null ? null : Math.round(med(P.hz));
+    const pres = P.maxP > P.minP + 0.15;
+    kv($('penout'), [
+      ['Input seen', Object.keys(P.types).join(', ') || 'nothing yet', P.types.pen ? 'ok' : ''],
+      ['Pressure sensing', P.types.pen ? (pres ? 'Yes (' + P.minP.toFixed(2) + ' to ' + P.maxP.toFixed(2) + ')' : 'Not detected yet, press harder') : 'needs a pen', pres ? 'ok' : ''],
+      ['Tilt sensing', P.tilt ? 'Yes' : 'Not seen', P.tilt ? 'ok' : ''],
+      ['Extra in-between points', P.coalesced ? 'Yes' : 'No', P.coalesced ? 'ok' : 'warn'],
+      ['Stroke prediction', P.predicted ? 'Yes' : 'Not offered by this browser', P.predicted ? 'ok' : 'warn'],
+      ['Points per second', P.rateHz == null ? 'draw first' : P.rateHz + ' Hz', P.rateHz >= 110 ? 'ok' : (P.rateHz ? 'warn' : '')],
+      ['Processing delay inside the page', P.latencyMs == null ? 'draw first' : P.latencyMs + ' ms', P.latencyMs != null && P.latencyMs < 12 ? 'ok' : (P.latencyMs != null ? 'warn' : '')],
+      ['Palm touches ignored', String(P.palmIgnored)]
+    ]);
+    rep();
+  }
+  show();
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    P.types[e.pointerType] = 1;
+    if (e.pointerType === 'pen') penSeen = true;
+    if (penSeen && e.pointerType === 'touch') { P.palmIgnored++; return; }
+    if (cur) return;
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    cur = { id: e.pointerId, last: pos(e), n: 0, t0: performance.now() }; P.strokes++;
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!cur || e.pointerId !== cur.id) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (e.timeStamp > 0 && now - e.timeStamp >= 0 && now - e.timeStamp < 500 && P.lat.length < 4000) P.lat.push(now - e.timeStamp);
+    let evs = [e];
+    if (e.getCoalescedEvents) { const c = e.getCoalescedEvents(); if (c && c.length) { evs = c; if (c.length > 1) P.coalesced = true; } }
+    if (live) { ctx.putImageData(live.img, live.x, live.y); live = null; }
+    for (const ev of evs) {
+      const p = pos(ev); seg(cur.last, p, width(ev)); cur.last = p; cur.n++; P.events++;
+      if (ev.pointerType === 'pen') {
+        if (ev.pressure > 0) { P.minP = Math.min(P.minP, ev.pressure); P.maxP = Math.max(P.maxP, ev.pressure); }
+        if (ev.tiltX || ev.tiltY || (ev.altitudeAngle != null && ev.altitudeAngle < 1.5)) P.tilt = true;
+      }
+    }
+    if (usePred && e.getPredictedEvents) {
+      const pr = e.getPredictedEvents();
+      if (pr && pr.length) {
+        P.predicted = true;
+        const d = Math.min(devicePixelRatio || 1, 2); let a = cur.last, x0 = a[0], y0 = a[1], x1 = a[0], y1 = a[1];
+        const pts = pr.map(pos); pts.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+        const X = Math.max(0, Math.floor((x0 - 6) * d)), Y = Math.max(0, Math.floor((y0 - 6) * d));
+        const W = Math.max(1, Math.ceil((x1 - x0 + 12) * d)), H = Math.max(1, Math.ceil((y1 - y0 + 12) * d));
+        live = { img: ctx.getImageData(X, Y, W, H), x: X, y: Y };
+        pts.forEach(p => { seg(a, p, width(e)); a = p; });
+      }
+    }
+  });
+  function end(e) {
+    if (!cur || e.pointerId !== cur.id) return;
+    if (live) { ctx.putImageData(live.img, live.x, live.y); live = null; }
+    const dur = (performance.now() - cur.t0) / 1000;
+    if (cur.n > 8 && dur > 0.08) P.hz.push(cur.n / dur);
+    cur = null; show();
+  }
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  wrap.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  wrap.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  $('clr').onclick = () => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); };
+  $('pred').onclick = () => { usePred = !usePred; $('pred').classList.toggle('on', usePred); $('pred').textContent = 'Prediction ' + (usePred ? 'on' : 'off'); };
+  $('feel').onclick = e => { const b = e.target.closest('button'); if (!b) return; P.feel = b.dataset.v; [...$('feel').children].forEach(x => x.classList.toggle('on', x === b)); rep(); };
+})();
+
+/* ---------- 3. storage ---------- */
+const ST = R.storage;
+const slog = (t, cls) => { $('stlog').className = 'out ' + (cls || ''); $('stlog').textContent = t; };
+function idb() {
+  return new Promise((res, rej) => {
+    const q = indexedDB.open('lunaprobe', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('f');
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+  });
+}
+async function idbPut(k, v) { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction('f', 'readwrite'); t.objectStore('f').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); }
+async function idbGet(k) { const d = await idb(); return new Promise((res, rej) => { const q = d.transaction('f').objectStore('f').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function idbClear() { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction('f', 'readwrite'); t.objectStore('f').clear(); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function opfs() { if (!(navigator.storage && navigator.storage.getDirectory)) return null; try { return await navigator.storage.getDirectory(); } catch (e) { return null; } }
+
+async function stInfo() {
+  const rows = [];
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const e = await navigator.storage.estimate(); ST.quota = e.quota; ST.usage = e.usage;
+      rows.push(['Space this device offers Luna', gb(e.quota), e.quota > 5 * 1073741824 ? 'ok' : 'warn'], ['Used now', mb(e.usage || 0)]);
+    } else rows.push(['Space estimate', 'not reported', 'warn']);
+    if (navigator.storage && navigator.storage.persisted) {
+      ST.persisted = await navigator.storage.persisted();
+      rows.push(['Protected from automatic clean-up', ST.persisted ? 'Yes' : 'Not yet', ST.persisted ? 'ok' : 'warn']);
+    }
+    const root = await opfs(); ST.opfs = !!root;
+    rows.push(['Private file system for big files', root ? 'Available' : 'Missing, falling back to database', root ? 'ok' : 'warn']);
+    const mark = await idbGet('marker');
+    if (mark) { ST.markerAgeDays = Math.round((Date.now() - mark) / 864e5 * 10) / 10; rows.push(['Data from your first visit still here', 'Yes, ' + ST.markerAgeDays + ' days old', 'ok']); }
+    else { await idbPut('marker', Date.now()); ST.markerAgeDays = 0; rows.push(['First-visit marker', 'Saved now. Come back in 8+ days to see if it survived.']); }
+    if (ST.big) rows.push(['Test file', mb(ST.big.bytes) + ' in ' + ST.big.seconds + ' s via ' + ST.big.via, ST.big.ok ? 'ok' : 'bad']);
+    if (R.pdf.name) rows.push(['Your PDF', mb(R.pdf.bytes) + ' saved in ' + R.pdf.seconds + ' s' + (R.pdf.pages ? ', ' + R.pdf.pages + ' pages' : ''), R.pdf.ok ? 'ok' : 'bad']);
+  } catch (e) { ST.error = String(e); rows.push(['Storage check', String(e), 'bad']); }
+  kv($('stout'), rows); rep();
+}
+
+async function writeBig(totalMB) {
+  const btns = [$('st200'), $('st1000')]; btns.forEach(b => b.disabled = true);
+  const chunk = new Uint8Array(8 * 1048576); for (let i = 0; i < chunk.length; i += 4096) chunk[i] = i & 255;
+  const n = Math.ceil(totalMB / 8), t0 = performance.now(); let via = '', written = 0;
+  try {
+    if (navigator.storage && navigator.storage.persist) { try { ST.persistGranted = await navigator.storage.persist(); } catch (e) {} }
+    const root = await opfs(); let done = false;
+    if (root) {
+      const fh = await root.getFileHandle('probe.bin', { create: true });
+      if (fh.createWritable) {
+        via = 'file system';
+        const w = await fh.createWritable();
+        for (let i = 0; i < n; i++) { await w.write(chunk); written += chunk.length; slog('Writing… ' + mb(written)); }
+        await w.close();
+        const f = await fh.getFile(); done = f.size === written; ST.readBack = f.size;
+      }
+    }
+    if (!done) {
+      via = 'database'; written = 0;
+      for (let i = 0; i < n; i++) { await idbPut('big' + i, new Blob([chunk])); written += chunk.length; slog('Writing… ' + mb(written)); }
+      const last = await idbGet('big' + (n - 1)); done = !!last && last.size === chunk.length;
+    }
+    const s = Math.round((performance.now() - t0) / 100) / 10;
+    ST.big = { ok: done, bytes: written, seconds: s, via };
+    slog(done ? 'Wrote and read back ' + mb(written) + ' in ' + s + ' s.' : 'Write finished but the read-back did not match.', done ? 'ok' : 'bad');
+  } catch (e) {
+    ST.big = { ok: false, bytes: written, via, error: e.name + ': ' + e.message };
+    slog('Stopped at ' + mb(written) + '. ' + e.name + ': ' + e.message, 'bad');
+  }
+  btns.forEach(b => b.disabled = false); stInfo();
+}
+$('st200').onclick = () => writeBig(200);
+$('st1000').onclick = () => writeBig(1000);
+$('stdel').onclick = async () => {
+  try {
+    const root = await opfs();
+    if (root) for (const n of ['probe.bin', 'probe.pdf']) { try { await root.removeEntry(n); } catch (e) {} }
+    const mark = await idbGet('marker'); await idbClear(); if (mark) await idbPut('marker', mark);
+    delete ST.big; R.pdf = {}; $('pdfc').style.display = 'none'; slog('Test files deleted.');
+  } catch (e) { slog('Could not delete: ' + e, 'bad'); }
+  stInfo();
+};
+
+$('pdfbtn').onclick = () => $('pdfin').click();
+$('pdfin').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const p = R.pdf = { name: 'pdf', bytes: f.size }; const t0 = performance.now();
+  slog('Saving ' + mb(f.size) + '…');
+  try {
+    let back = null; const root = await opfs();
+    if (root) {
+      const fh = await root.getFileHandle('probe.pdf', { create: true });
+      if (fh.createWritable) { const w = await fh.createWritable(); await w.write(f); await w.close(); back = await fh.getFile(); p.via = 'file system'; }
+    }
+    if (!back) { await idbPut('pdf', f); back = await idbGet('pdf'); p.via = 'database'; }
+    p.seconds = Math.round((performance.now() - t0) / 100) / 10; p.ok = !!back && back.size === f.size;
+    slog(p.ok ? 'PDF saved on this device and read back intact (' + mb(f.size) + ', ' + p.seconds + ' s). Drawing page 1…' : 'PDF saved but the copy does not match.', p.ok ? 'ok' : 'bad');
+    stInfo();
+    if (p.ok) await renderPdf(back, p);
+  } catch (err) { p.ok = false; p.error = err.name + ': ' + err.message; slog('Could not save the PDF. ' + p.error, 'bad'); }
+  e.target.value = ''; stInfo();
+};
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('script load failed')); document.head.appendChild(s); }); }
+async function renderPdf(file, p) {
+  try {
+    const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    if (!window.pdfjsLib) await loadScript(base + 'pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+    const t0 = performance.now();
+    const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    p.pages = doc.numPages;
+    const page = await doc.getPage(1), vp = page.getViewport({ scale: 2 });
+    const c = $('pdfc'); c.width = vp.width; c.height = vp.height; c.style.display = 'block';
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    p.openMs = Math.round(performance.now() - t0); p.render = 'ok';
+    slog('PDF saved locally, reopened from this device and page 1 drawn sharp (' + p.pages + ' pages, opened in ' + (p.openMs / 1000).toFixed(1) + ' s).', 'ok');
+  } catch (e) { p.render = 'fail: ' + e.message; slog('PDF was saved locally, but drawing page 1 failed (' + e.message + '). This needs a connection the first time.', 'warn'); }
+}
+stInfo();
+
+/* ---------- 4. offline ---------- */
+(async function sw() {
+  const out = $('swout'), o = R.offline = { online: navigator.onLine };
+  if (!('serviceWorker' in navigator)) { o.sw = 'unsupported'; out.className = 'out bad'; out.textContent = 'This browser cannot keep the app for offline use.'; rep(); return; }
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    o.sw = 'ready'; o.controlled = !!navigator.serviceWorker.controller;
+    out.className = 'out ok';
+    out.textContent = navigator.onLine ? 'Ready for offline. Now try it in Airplane mode.' : 'You are offline and the page still opened: offline works.';
+    if (!navigator.onLine) o.openedOffline = true;
+  } catch (e) { o.sw = 'fail: ' + e.message; out.className = 'out bad'; out.textContent = 'Offline setup failed: ' + e.message; }
+  rep();
+})();
+
+$('copy').onclick = async () => {
+  rep(); const t = $('rep');
+  try { await navigator.clipboard.writeText(t.value); } catch (e) { t.focus(); t.select(); try { document.execCommand('copy'); } catch (x) {} }
+  $('copied').textContent = ' Copied'; setTimeout(() => $('copied').textContent = '', 2500);
+};
+rep();
+</script>
+</body>
+</html>
